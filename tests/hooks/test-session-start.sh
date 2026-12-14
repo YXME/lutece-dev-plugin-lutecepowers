@@ -23,7 +23,7 @@ run_hook() {
   local stdin="$1"; shift
   local args=()
   while [ $# -gt 0 ] && [[ "$1" != *=* ]]; do args+=("$1"); shift; done
-  (cd "$TMP" && printf '%s' "$stdin" | env -u CLAUDE_PLUGIN_ROOT -u CLAUDE_PROJECT_DIR -u CURSOR_PROJECT_DIR -u CURSOR_PLUGIN_ROOT -u CLAUDE_ENV_FILE -u PLUGIN_ROOT -u LUTECEPOWERS_HARNESS "$@" bash "$HOOK" "${args[@]}" 2>/dev/null)
+  (cd "$TMP" && printf '%s' "$stdin" | env -u CLAUDE_PLUGIN_ROOT -u CLAUDE_PROJECT_DIR -u CURSOR_PROJECT_DIR -u CURSOR_PLUGIN_ROOT -u CLAUDE_ENV_FILE -u PLUGIN_ROOT -u LUTECEPOWERS_HARNESS -u ANTIGRAVITY_CONVERSATION_ID "$@" bash "$HOOK" "${args[@]}" 2>/dev/null)
 }
 
 # Parses hook output and asserts the JSON shape and bootstrap content for one harness. Args: label, shape, output, expected root.
@@ -36,6 +36,9 @@ if shape == "nested":
     assert set(d) == {"hookSpecificOutput"}, d.keys()
     assert d["hookSpecificOutput"]["hookEventName"] == "SessionStart"
     ctx = d["hookSpecificOutput"]["additionalContext"]
+elif shape == "antigravity":
+    assert set(d) == {"injectSteps"}, d.keys()
+    ctx = d["injectSteps"][0]["systemMessage"]["systemMessage"]
 elif shape == "cursor":
     assert set(d) == {"additional_context", "env"}, d.keys()
     assert d["env"]["LUTECEPOWERS_ROOT"] == os.environ["ROOT"]
@@ -57,6 +60,9 @@ check_shape "Unknown harness defaults to nested shape" nested "$(run_hook "$CLAU
 check_shape "Cursor by env: additional_context + env" cursor "$(run_hook '{}' CURSOR_PROJECT_DIR="$TMP")"
 check_shape "Cursor by argument" cursor "$(run_hook '{}' cursor)"
 check_shape "OpenCode by argument: nested shape" nested "$(run_hook '' opencode)"
+AGY_IN='{"conversationId":"c","hookEventName":"SessionStart","cwd":"'"$TMP"'"}'
+check_shape "Antigravity by env: injectSteps system message" antigravity "$(run_hook "$AGY_IN" ANTIGRAVITY_CONVERSATION_ID=c PLUGIN_ROOT="$ROOT")"
+check_shape "Antigravity under Claude Code: nested shape" nested "$(run_hook "$CLAUDE_IN" ANTIGRAVITY_CONVERSATION_ID=c CLAUDE_PLUGIN_ROOT="$ROOT")"
 STUB="$TMP/store-alias"; mkdir -p "$STUB"
 printf '#!/bin/sh\necho "Python was not found; run without arguments to install from the Microsoft Store" >&2\nexit 49\n' > "$STUB/python3"
 chmod +x "$STUB/python3"

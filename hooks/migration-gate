@@ -8,8 +8,16 @@
 #
 # Why a hook and not a rule in the skill: a rule is skipped by whoever is convinced their last edit was harmless.
 # Exit 2 blocks the stop and hands the reason back to the agent, which is the only deterministic way to make
-# "I re-measured after my last edit" true.
+# "I re-measured after my last edit" true. Antigravity runs the hook from the plugin folder and reads neither exit 2 nor
+# stderr: there the hook moves to the agent's folder and answers {"decision":"continue"} with the reason.
 set -uo pipefail
+
+AGY=false
+if [ -n "${ANTIGRAVITY_CONVERSATION_ID:-}" ] && [ -z "${CLAUDE_PLUGIN_ROOT:-}" ]; then
+    AGY=true
+    CWD=$(python3 -c 'import json, sys; sys.stdout.write(json.load(sys.stdin).get("cwd") or "")' 2>/dev/null)
+    cd "${CWD:-.}" 2>/dev/null || exit 0
+fi
 
 MARKER=".migration/gate-required"
 [ -f "$MARKER" ] || exit 0
@@ -21,7 +29,7 @@ if [ -f "$STAMP" ] && [ "$(find "$STAMP" -mmin -2 2>/dev/null)" ]; then
 fi
 mkdir -p .migration && touch "$STAMP"
 
-GATE="${CLAUDE_PLUGIN_ROOT:-}/tools/final-gate.sh"
+GATE="${CLAUDE_PLUGIN_ROOT:-${PLUGIN_ROOT:-}}/tools/final-gate.sh"
 [ -x "$GATE" ] || exit 0
 
 # A gate or a bench run already holds the bench lock: its own verdict is on its way, and a second gate would only be
@@ -36,12 +44,17 @@ if OUT=$(bash "$GATE" . --no-e2e 2>&1); then
     exit 0
 fi
 
-{
+MSG=$(
     echo "The gate is red, so this update is not done."
     echo "$OUT" | sed "s/$(printf '\033')\[[0-9;]*m//g" | grep -E "^(FAIL|OK)|GATE" | tail -12
     echo
     echo "Fix what is red, then run the gate again:"
-    echo "  bash \${LUTECEPOWERS_ROOT}/tools/final-gate.sh ."
+    echo "  bash $GATE ."
     echo "final-gate.sh removes .migration/gate-required itself once the full gate, e2e included, passes."
-} >&2
+)
+if $AGY; then
+    printf '%s' "$MSG" | python3 -c 'import json, sys; print(json.dumps({"decision": "continue", "reason": sys.stdin.read()}))'
+    exit 0
+fi
+echo "$MSG" >&2
 exit 2

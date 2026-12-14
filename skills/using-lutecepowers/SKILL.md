@@ -50,7 +50,7 @@ One command checks any Lutece project, a v7 one to migrate as a v8 one:
   `/mnt/c`, the Linux java and Maven 3.9, git line endings, Docker): run it when the user asks for the doctor, and
   before any work when a build or a bench fails for a reason outside the project.
 
-On Claude Code, every edit of a Lutece file is checked at once: what the edit breaks comes back to you, fix it; what
+On Claude Code and Antigravity, every edit of a Lutece file is checked at once: what the edit breaks comes back to you, fix it; what
 the file or the project already broke comes as a note (see Scope). What a script reports is not repeated in the skills.
 
 ## Skills
@@ -153,6 +153,6 @@ Skills name actions (read a file, run a command, invoke a skill, dispatch a suba
 - Codex: `references/codex-tools.md`
 - Cursor: `references/cursor-tools.md`
 - OpenCode: `references/opencode-tools.md`
-- Claude Code, Grok Build: native tool surface, no mapping needed.
+- Claude Code, Grok Build, Antigravity: native tool surface, no mapping needed.
 
 User instructions (CLAUDE.md, AGENTS.md, direct requests) take precedence over skills, which override default behaviour.

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Session-start hook: injects the using-lutecepowers bootstrap with the literal plugin root,
 # syncs the reference repositories and copies the rules where the harness supports them.
-# Usage: session-start [harness]   harness = claude | cursor | opencode (default: auto-detect)
+# Usage: session-start [harness]   harness = claude | cursor | opencode | antigravity (default: auto-detect)
 # Emits the JSON shape the calling harness expects. Never prints anything else on stdout.
 
 set -uo pipefail
@@ -17,6 +17,7 @@ detect_harness() {
   if [ -n "${1:-}" ]; then printf '%s' "$1"
   elif [ -n "${LUTECEPOWERS_HARNESS:-}" ]; then printf '%s' "$LUTECEPOWERS_HARNESS"
   elif [ -n "${CURSOR_PROJECT_DIR:-}" ] || [ -n "${CURSOR_PLUGIN_ROOT:-}" ]; then printf 'cursor'
+  elif [ -n "${ANTIGRAVITY_CONVERSATION_ID:-}" ] && [ -z "${CLAUDE_PLUGIN_ROOT:-}" ]; then printf 'antigravity'
   else printf 'claude'
   fi
 }
@@ -40,6 +41,10 @@ json_string() {
 
 HARNESS="$(detect_harness "${1:-}")"
 PROJECT_DIR="${CLAUDE_PROJECT_DIR:-${CURSOR_PROJECT_DIR:-$PWD}}"
+if [ "$HARNESS" = antigravity ]; then
+  AGY_CWD="$(printf '%s' "$HOOK_IN" | python3 -c 'import json, sys; sys.stdout.write(json.load(sys.stdin).get("cwd") or "")' 2>/dev/null)"
+  [ -n "$AGY_CWD" ] && PROJECT_DIR="$AGY_CWD"
+fi
 
 bash "${SCRIPT_DIR}/sync-references" >/dev/null 2>&1 </dev/null
 
@@ -94,6 +99,7 @@ ROOT_ESCAPED="$(printf '%s' "$ROOT_DIR" | json_string)"
 
 case "$HARNESS" in
   cursor)  printf '{"additional_context":%s,"env":{"LUTECEPOWERS_ROOT":%s}}\n' "$ESCAPED" "$ROOT_ESCAPED" ;;
+  antigravity) printf '{"injectSteps":[{"systemMessage":{"systemMessage":%s}}]}\n' "$ESCAPED" ;;
   *)
     if [ -n "$LUTECE_PROJECT" ]; then
       COLOR=0; [ "${CLAUDE_CODE_ENTRYPOINT:-}" = cli ] && [ -z "${NO_COLOR:-}" ] && COLOR=1
