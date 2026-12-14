@@ -23,4 +23,7 @@ mkdir -p "$T/p/e2e/.run.lock"; sleep 30 & echo $! > "$T/p/e2e/.run.lock/pid"
 check "a run holding the bench lock: the turn ends while it works" '[ "$(run)" = 0 ]'
 kill %1 2>/dev/null; rm -rf "$T/p/e2e/.run.lock"
 check "the lock released: a red gate blocks again" '[ "$(run)" = 2 ]'
+rm -f "$T/p/.migration/.gate-ran"
+OUT=$(cd "$T" && printf '{"cwd":"%s"}' "$T/p" | env -u CLAUDE_PLUGIN_ROOT ANTIGRAVITY_CONVERSATION_ID=c PLUGIN_ROOT="$T/root" bash "$HOOK" 2>/dev/null; echo "rc=$?")
+check "Antigravity: run from another folder, a red gate answers decision continue" 'printf "%s" "$OUT" | grep -q "\"decision\": \"continue\"" && printf "%s" "$OUT" | grep -q "rc=0"'
 if [ $fail = 0 ]; then echo "PASS: migration-gate blocks on red, lets the turn end while a run holds the bench lock, keeps the marker until the full gate removes it"; else exit 1; fi

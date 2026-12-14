@@ -74,7 +74,7 @@ OpenCode loads every plugin file found in `~/.config/opencode/plugins/`. Require
 agy plugin install https://github.com/lutece-platform/lutece-dev-plugin-lutecepowers
 ```
 
-Imports the Claude Code manifest (skills, rules, agent and hooks) into `~/.gemini/config/plugins/lutecepowers-v8` and enables it. Start a new session for it to take effect; re-run the same command to update. `agy plugin list` lists installed plugins.
+Installs the stable channel (`main`): Antigravity converts the Claude Code manifest (skills, rules, agent and hooks) into `~/.gemini/config/plugins/lutecepowers-v8`. Start a new session for it to take effect; re-run the same command to update. Early access: clone the `develop` branch, then `agy plugin install <clone>`. `agy plugin list` lists installed plugins.
 
 ## What happens at session start
 
@@ -87,7 +87,7 @@ A single hook script, `hooks/session-start`, runs on every coding agent that sup
 
 The reference sync runs at most once per hour, six repositories at a time.
 
-The script takes the coding agent name as an optional argument (Cursor and OpenCode pass it), otherwise detects it from its environment, and emits the output shape that agent expects (`hookSpecificOutput.additionalContext` for Claude Code and Codex; `additional_context` for Cursor).
+The script takes the coding agent name as an optional argument (Cursor and OpenCode pass it), otherwise detects it from its environment, and emits the output shape that agent expects (`hookSpecificOutput.additionalContext` for Claude Code and Codex; `additional_context` for Cursor; `injectSteps` for Antigravity, which runs its hooks from the plugin folder and gives the agent's folder in the hook input).
 
 Coding agents without a usable session hook load the bootstrap another way: OpenCode through an in-process plugin that runs the same hook script and injects its output into the first user message, Grok through the skill description alone.
 
@@ -181,4 +181,5 @@ Scans seven scalability axes, reproduces each defect through a UI end-to-end tes
 
 - The `lutece-v8-reviewer` agent keeps only `name` and `description` so every coding agent loads it. Its read-only guarantee is therefore in the prompt, not enforced by a tool allowlist.
 - Grok Build 1.0.13 discovers the plugin hooks but does not execute them, so the reference sync and the rules copy do not run there. Skills still trigger from their descriptions.
+- Antigravity loads every rule of `rules/` at all times, whatever its glob; past its rules budget it keeps only their paths.
 - Codex runs its own sandbox (bwrap). Inside another sandbox, run `codex exec --dangerously-bypass-approvals-and-sandbox` or the scan scripts fail to start.
