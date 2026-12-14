@@ -11,6 +11,7 @@ export TMPDIR="$T"
 fail=0
 check() { if eval "$2"; then :; else echo "FAIL: $1"; fail=1; fi; }
 run() { printf '{"session_id":"%s","tool_name":"Edit","tool_input":{"file_path":"%s"}}' "${2:-s1}" "$1" | CLAUDE_PLUGIN_ROOT="$ROOT" bash "$ROOT/hooks/verify-edit" >"$T/out" 2>"$T/err"; echo $?; }
+runa() { printf '{"conversationId":"a1","toolCall":{"name":"edit_file","args":{"Path":"%s"}},"result":"Made 1 replacement"}' "$1" | (cd "$T" && env -u CLAUDE_PLUGIN_ROOT ANTIGRAVITY_CONVERSATION_ID=a1 PLUGIN_ROOT="$ROOT" bash "$ROOT/hooks/verify-edit") >"$T/out" 2>"$T/err"; echo $?; }
 runo() { python3 -c 'import json, sys; print(json.dumps({"session_id": sys.argv[3], "tool_name": "Edit", "tool_input": {"file_path": sys.argv[1]}, "tool_response": {"originalFile": open(sys.argv[2]).read()}}))' "$1" "$2" "${3:-s3}" | CLAUDE_PLUGIN_ROOT="$ROOT" bash "$ROOT/hooks/verify-edit" >"$T/out" 2>"$T/err"; echo $?; }
 mkdir -p "$T/p/src/java" "$T/q" "$T/g/src/java" "$T/o/src/java"
 POM='<project><parent><artifactId>lutece-global-pom</artifactId><version>8.0.2</version></parent><artifactId>plugin-x</artifactId></project>'
@@ -19,6 +20,7 @@ printf 'package x;\nimport javax.servlet.http.HttpServletRequest;\npublic class 
 printf 'package x;\npublic class Good {}\n' > "$T/p/src/java/Good.java"
 printf '<project><artifactId>other</artifactId></project>\n' > "$T/q/pom.xml"; cp "$T/p/src/java/Bad.java" "$T/q/Bad.java"
 check "a broken new Lutece file is handed back (exit 2)" '[ "$(run "$T/p/src/java/Bad.java")" = 2 ] && grep -q "FAIL JX01" "$T/err"'
+check "Antigravity: what the edit breaks comes back appended to the tool result" '[ "$(runa "$T/p/src/java/Bad.java")" = 0 ] && python3 -c "import json, sys; r = json.load(open(sys.argv[1]))[\"overwriteResult\"]; sys.exit(0 if r.startswith(\"Made 1 replacement\") and \"FAIL JX01\" in r else 1)" "$T/out"'
 check "a clean Lutece file is never an error" '[ "$(run "$T/p/src/java/Good.java" s0)" = 0 ] && [ ! -s "$T/err" ]'
 check "a clean file of a project with Lutece 7 code elsewhere gets the note" 'grep -q "carry Lutece 7 code" "$T/out" && grep -q "lutece-update-plugin skill" "$T/out"'
 mkdir -p "$T/c/src/java" && printf '%s\n' "$POM" > "$T/c/pom.xml" && cp "$T/p/src/java/Good.java" "$T/c/src/java/"

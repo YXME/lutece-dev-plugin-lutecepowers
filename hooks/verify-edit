@@ -7,22 +7,40 @@
 # project already carrying Lutece 7 code, gets one non-blocking note per session instead: leave it unless the user asks,
 # ask once the task is done whether to run the update skill. During an update (a .migration directory), every finding
 # of the file comes back. Silent on a file of another kind, under the e2e folder of a project (the bench, never shipped),
-# outside a Lutece project and when Python is missing.
+# outside a Lutece project and when Python is missing. On Antigravity, which reads neither exit 2 nor stderr, both come
+# back appended to the result of the edit tool.
 set -uo pipefail
 
 IN=$(cat)
-T="${CLAUDE_PLUGIN_ROOT:-}/tools"
+T="${CLAUDE_PLUGIN_ROOT:-${PLUGIN_ROOT:-}}/tools"
+AGY=false; [ -n "${ANTIGRAVITY_CONVERSATION_ID:-}" ] && [ -z "${CLAUDE_PLUGIN_ROOT:-}" ] && AGY=true
 [ -f "$T/verify-file.sh" ] || exit 0
 . "$T/python.sh" 2>/dev/null || exit 0
 [ -n "${LP_PYTHON:-}" ] || exit 0
 
-# Prints one field of the hook input: file_path from tool_input, originalFile from tool_response, else a top-level one.
+# Prints one field of the hook input: file_path from tool_input (Antigravity: the path argument of the tool call),
+# originalFile from tool_response, session_id (Antigravity: conversationId), else a top-level one.
 input() {
     printf '%s' "$IN" | python3 -c '
 import json, sys
 d, k = json.load(sys.stdin), sys.argv[1]
-v = (d.get("tool_input") or {}).get(k) if k == "file_path" else (d.get("tool_response") or {}).get(k) if k == "originalFile" else d.get(k)
+if k == "file_path":
+    a = (d.get("toolCall") or {}).get("args") or {}
+    v = (d.get("tool_input") or {}).get(k) or next((a[x] for x in ("Path", "TargetFile", "AbsolutePath", "FilePath") if a.get(x)), None)
+elif k == "originalFile":
+    v = (d.get("tool_response") or {}).get(k)
+else:
+    v = d.get(k) or (d.get("conversationId") if k == "session_id" else None)
 sys.exit(1) if v is None else sys.stdout.write(str(v))' "$1" 2>/dev/null
+}
+
+# Antigravity: prints the result of the edit tool followed by a message, as the hook output that replaces it, and exits.
+agy_reply() {
+    printf '%s' "$IN" | python3 -c '
+import json, sys
+r = json.load(sys.stdin).get("result") or ""
+print(json.dumps({"overwriteResult": (r + "\n\n" if r else "") + sys.argv[1]}))' "$1"
+    exit 0
 }
 
 F=$(input file_path)
@@ -58,8 +76,9 @@ for x in d.get("details", []):
 note() {
     [ -e "$STAMP" ] && exit 0
     : > "$STAMP"
-    printf '%s' "lutecepowers: $1 Leave it as it is unless the user asks or the task needs it to pass. End your answer by asking, in the user's language, whether to run the lutece-update-$KIND skill on the whole project; load it only when the user says yes." \
-        | python3 -c 'import json, sys; print(json.dumps({"hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext": sys.stdin.read()}}))'
+    local msg="lutecepowers: $1 Leave it as it is unless the user asks or the task needs it to pass. End your answer by asking, in the user's language, whether to run the lutece-update-$KIND skill on the whole project; load it only when the user says yes."
+    $AGY && agy_reply "$msg"
+    printf '%s' "$msg" | python3 -c 'import json, sys; print(json.dumps({"hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext": sys.stdin.read()}}))'
     exit 0
 }
 
@@ -114,12 +133,14 @@ fi
 
 NEW=$(added "$NOW" "$BASE")
 if [ -n "$NEW" ]; then
-    {
+    MSG=$(
         echo "lutecepowers: this edit of $(basename "$F") breaks a Lutece 8 check:"
         echo "$NEW"
         $MIGRATING || echo "  fix what this edit added, nothing else."
-        echo "  what it means: bash \${LUTECEPOWERS_ROOT}/tools/lutece-check.sh --explain CODE"
-    } >&2
+        echo "  what it means: bash $T/lutece-check.sh --explain CODE"
+    )
+    $AGY && agy_reply "$MSG"
+    echo "$MSG" >&2
     exit 2
 fi
 
