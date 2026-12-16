@@ -43,6 +43,7 @@ bash tests/hooks/test-session-start.sh
 bash tests/hooks/test-migration-gate.sh
 bash tests/hooks/test-verify-edit.sh
 bash tests/hooks/test-sync-references.sh
+bash tests/hooks/test-macro-notice.sh
 bash tests/scripts/test-i18n-unused.sh
 bash tests/scripts/test-template-rules.sh
 bash tests/scripts/test-render-template.sh
